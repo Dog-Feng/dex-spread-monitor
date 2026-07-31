@@ -61,14 +61,20 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="24小时涨跌" align="right" header-align="right" min-width="140">
+          <el-table-column align="right" header-align="right" min-width="140">
+            <template #header>
+              <span class="sort-h" @click="toggleSort('chgSort')">24小时涨跌 <span v-html="arrow('chgSort')"></span></span>
+            </template>
             <template #default="{ row }">
               <span v-if="row.chg" :class="row.chg.cls">{{ row.chg.text }}</span>
               <span v-else class="muted">-</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="资金费率(1h)" align="right" header-align="right" min-width="160">
+          <el-table-column align="right" header-align="right" min-width="160">
+            <template #header>
+              <span class="sort-h" @click="toggleSort('fundingAbs')">资金费率(1h) <span v-html="arrow('fundingAbs')"></span></span>
+            </template>
             <template #default="{ row }">
               <template v-if="row.funding.length">
                 <span v-for="f in row.funding" :key="f.venue" class="funding-item" :class="f.cls">

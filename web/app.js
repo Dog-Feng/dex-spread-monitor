@@ -106,17 +106,19 @@ function boardRow(name) {
       if (!d || d.funding == null) return null;
       return {
         venue: v,
+        raw: d.funding,
         text: `${vShort(v)} ${fmtFunding(d.funding)}`,
         cls: changeClass(d.funding, isStale(d)),
       };
     })
     .filter(Boolean);
+  const fundingAbs = funding.length ? Math.max(...funding.map((f) => Math.abs(f.raw))) : -Infinity;
   const mk = marketOf(name), ph = phaseOf(mk), m = MARKETS[mk] || MARKETS.US, open = ph === "rth";
   return {
     canonical: name, venues, spread, chg, funding,
     session: { label: PHASE_LABEL[ph], open }, sessionRank: PHASE_RANK[ph],
     market: { open, text: m.label + (open ? "交易中" : "休市") },
-    maxAbs: ms ? Math.abs(ms.diff) : -1, chgSort: chg ? chg.pct : -Infinity,
+    maxAbs: ms ? Math.abs(ms.diff) : -1, chgSort: chg ? chg.pct : -Infinity, fundingAbs,
   };
 }
 
@@ -152,6 +154,8 @@ createApp({
       for (const { key, dir } of sortState.value) {
         let r = 0;
         if (key === "maxAbs") r = (a.maxAbs - b.maxAbs) * dir;
+        else if (key === "chgSort") r = (a.chgSort - b.chgSort) * dir;
+        else if (key === "fundingAbs") r = (a.fundingAbs - b.fundingAbs) * dir;
         else if (key === "session") r = (a.sessionRank - b.sessionRank) * dir;
         else if (key === "symbol") r = a.canonical < b.canonical ? -dir : a.canonical > b.canonical ? dir : 0;
         if (r !== 0) return r;
@@ -161,7 +165,7 @@ createApp({
     function toggleSort(key) {
       const ks = sortState.value;
       if (ks[0] && ks[0].key === key) ks[0].dir *= -1;
-      else sortState.value = [{ key, dir: key === "maxAbs" ? -1 : 1 }, ...ks.filter((s) => s.key !== key)];
+      else sortState.value = [{ key, dir: key === "session" ? 1 : -1 }, ...ks.filter((s) => s.key !== key)];
       rebuild();
     }
     function clearSort() {
