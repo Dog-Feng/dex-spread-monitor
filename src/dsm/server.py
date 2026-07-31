@@ -101,7 +101,7 @@ class MonitorServer:
     async def on_quote(self, q: "Quote") -> None:
         d = {"venue": q.venue, "canonical": q.canonical,
              "mark_px": q.mark_px, "ts_recv": q.ts_recv,
-             "prev_day_px": q.prev_day_px}
+             "prev_day_px": q.prev_day_px, "funding": q.funding}
         self.quote_snapshot[(q.venue, q.canonical)] = d
         await self._broadcast("quote", d)
 

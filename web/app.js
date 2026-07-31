@@ -46,14 +46,11 @@ function phaseOf(marketKey) {
 }
 
 const round2 = (x) => Math.round(x * 100) / 100;
-function todayStr() {
-  const d = new Date(), p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 const fmtAmt = (x) => (x >= 0 ? "+" : "") + x.toFixed(Math.abs(x) < 1 ? 4 : 2);
 const fmtPct = (p) => (p >= 0 ? "+" : "") + p.toFixed(2) + "%";
 const fmtPrice = (x) => Number(x).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const changeClass = (amt, stale) => stale ? "muted" : (amt >= 0 ? "up" : "down");
+const fmtFunding = (x) => (x >= 0 ? "+" : "") + (x * 100).toFixed(4) + "%";
 
 // ====== 原始数据 (非响应式, 高频写入; 定时聚合成响应式行) ================
 const boardStore = new Map();   // canonical -> { marks: Map(venue->{mark,t}), prevDay, prevVenue }
@@ -103,9 +100,20 @@ function boardRow(name) {
     const amt = cd.mark - e.prevDay, pct = amt / e.prevDay * 100, st = isStale(cd);
     chg = { text: `${fmtAmt(amt)} / ${fmtPct(pct)}`, cls: changeClass(amt, st), pct };
   }
+  const funding = VENUE_ORDER
+    .map((v) => {
+      const d = e.marks.get(v);
+      if (!d || d.funding == null) return null;
+      return {
+        venue: v,
+        text: `${vShort(v)} ${fmtFunding(d.funding)}`,
+        cls: changeClass(d.funding, isStale(d)),
+      };
+    })
+    .filter(Boolean);
   const mk = marketOf(name), ph = phaseOf(mk), m = MARKETS[mk] || MARKETS.US, open = ph === "rth";
   return {
-    canonical: name, date: todayStr(), venues, spread, chg,
+    canonical: name, venues, spread, chg, funding,
     session: { label: PHASE_LABEL[ph], open }, sessionRank: PHASE_RANK[ph],
     market: { open, text: m.label + (open ? "交易中" : "休市") },
     maxAbs: ms ? Math.abs(ms.diff) : -1, chgSort: chg ? chg.pct : -Infinity,
@@ -121,7 +129,7 @@ function idxRow(it) {
   }
   const ph = phaseOf(it.market), m = MARKETS[it.market] || MARKETS.US, open = ph === "rth";
   return {
-    symbol: it.coin, date: todayStr(), label: it.label,
+    symbol: it.coin, label: it.label,
     priceText: it.mark_px != null ? fmtPrice(it.mark_px) : "-", stale,
     chg, session: { label: PHASE_LABEL[ph], open },
     market: { open, text: m.label + (open ? "交易中" : "休市") },
@@ -154,6 +162,10 @@ createApp({
       const ks = sortState.value;
       if (ks[0] && ks[0].key === key) ks[0].dir *= -1;
       else sortState.value = [{ key, dir: key === "maxAbs" ? -1 : 1 }, ...ks.filter((s) => s.key !== key)];
+      rebuild();
+    }
+    function clearSort() {
+      sortState.value = [];
       rebuild();
     }
     function arrow(key) {
@@ -193,7 +205,7 @@ createApp({
       let e = boardStore.get(d.canonical);
       if (!e) { e = { marks: new Map(), prevDay: null, prevVenue: null }; boardStore.set(d.canonical, e);
                 if (!(d.canonical in marketMap)) loadMarkets(); }
-      e.marks.set(d.venue, { mark: d.mark_px, t: Date.now() });
+      e.marks.set(d.venue, { mark: d.mark_px, funding: d.funding, t: Date.now() });
       if (d.prev_day_px != null) { e.prevDay = d.prev_day_px; e.prevVenue = d.venue; }
     }
     function onIndex(d) { indexStore.set(d.coin, { ...d, t: Date.now() }); }
@@ -220,6 +232,6 @@ createApp({
       connect();
     });
 
-    return { boardRows, indexRows, venueCols, connected, syncText, toggleSort, arrow };
+    return { boardRows, indexRows, venueCols, connected, syncText, toggleSort, clearSort, arrow };
   },
 }).use(ElementPlus).mount("#app");

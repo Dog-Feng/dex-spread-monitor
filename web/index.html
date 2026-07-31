@@ -26,13 +26,15 @@
         <template #header>
           <div class="board-head">
             <span class="panel-title">代币化股票 · 各所标记价与最大价差</span>
-            <span class="sync-info">{{ syncText }}</span>
+            <div class="head-actions">
+              <el-button size="small" text bg @click="clearSort">移除排序</el-button>
+              <span class="sync-info">{{ syncText }}</span>
+            </div>
           </div>
         </template>
 
         <el-table :data="boardRows" row-key="canonical" size="small"
                   max-height="calc(100vh - 210px)" :border="false" empty-text="等待行情…">
-          <el-table-column prop="date" label="日期" width="98" class-name="date-col" />
           <el-table-column prop="canonical" label="交易对" width="86" fixed>
             <template #default="{ row }"><b>{{ row.canonical }}</b></template>
           </el-table-column>
@@ -66,6 +68,17 @@
             </template>
           </el-table-column>
 
+          <el-table-column label="资金费率" align="right" header-align="right" min-width="160">
+            <template #default="{ row }">
+              <template v-if="row.funding.length">
+                <span v-for="f in row.funding" :key="f.venue" class="funding-item" :class="f.cls">
+                  {{ f.text }}
+                </span>
+              </template>
+              <span v-else class="muted">-</span>
+            </template>
+          </el-table-column>
+
           <el-table-column align="center" width="92">
             <template #header>
               <span class="sort-h" @click="toggleSort('session')">当前时段 <span v-html="arrow('session')"></span></span>
@@ -93,7 +106,6 @@
         </template>
 
         <el-table :data="indexRows" row-key="symbol" size="small" :border="false" empty-text="等待指数数据…">
-          <el-table-column prop="date" label="日期" width="96" class-name="date-col" />
           <el-table-column prop="label" label="指数" min-width="128" />
           <el-table-column label="价格" align="right" header-align="right" min-width="96">
             <template #default="{ row }">
@@ -119,18 +131,20 @@
         </el-table>
 
         <div class="session-legend">
-          <div class="legend-title">交易时间段说明 · 各市场当地时间</div>
+          <div class="legend-title">交易时间段说明 · 北京时间 (UTC+8)</div>
           <ul>
-            <li><span class="lg-name">美股</span><span class="lg-tz">ET</span>
-              <span>盘前 04:00–09:30 · <b>盘中 09:30–16:00</b> · 盘后 16:00–20:00</span></li>
-            <li><span class="lg-name">日经</span><span class="lg-tz">JST</span>
-              <span><b>盘中 09:00–11:30 · 12:30–15:00</b>（午休 11:30–12:30）</span></li>
-            <li><span class="lg-name">韩股</span><span class="lg-tz">KST</span>
-              <span><b>盘中 09:00–15:30</b></span></li>
+            <li><span class="lg-name">美股</span><span class="lg-tz">UTC+8</span>
+              <span>夏令时: 盘前 16:00–21:30 · <b>盘中 21:30–次日 04:00</b> · 盘后 次日 04:00–08:00</span></li>
+            <li><span class="lg-name">美股</span><span class="lg-tz">UTC+8</span>
+              <span>冬令时: 盘前 17:00–22:30 · <b>盘中 22:30–次日 05:00</b> · 盘后 次日 05:00–09:00</span></li>
+            <li><span class="lg-name">日经</span><span class="lg-tz">UTC+8</span>
+              <span><b>盘中 08:00–10:30 · 11:30–14:00</b>（午休 10:30–11:30）</span></li>
+            <li><span class="lg-name">韩股</span><span class="lg-tz">UTC+8</span>
+              <span><b>盘中 08:00–14:30</b></span></li>
             <li><span class="lg-name">加密</span><span class="lg-tz">—</span>
               <span><b>7×24 全天</b></span></li>
           </ul>
-          <div class="legend-note">周末及节假日休市未计入；表中「盘中/盘前/盘后/休市」按各市场当地时区实时判定。</div>
+          <div class="legend-note">周末及节假日休市未计入；表中「盘中/盘前/盘后/休市」仍按各市场交易所时区实时判定。</div>
         </div>
       </el-card>
     </main>
