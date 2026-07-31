@@ -23,10 +23,60 @@ log = logging.getLogger(__name__)
 
 # 不带 symbol 参数 -> 返回全部合约的 mark/index/funding 数组, 一次请求搞定
 _PREMIUM_INDEX = "https://fapi.binance.com/fapi/v1/premiumIndex"
+_FUNDING_INFO = "https://fapi.binance.com/fapi/v1/fundingInfo"
+_DEFAULT_FUNDING_INTERVAL_HOURS = 8.0
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _funding_interval_hours(row: dict) -> float | None:
+    hours = _f(row.get("fundingIntervalHours"))
+    return hours if hours and hours > 0 else None
+
+
+def _funding_per_hour(rate: str | float | None, interval_hours: float | None) -> float | None:
+    """Binance lastFundingRate 是每个 funding 周期的费率; 前端统一展示 1h 费率。"""
+    funding = _f(rate)
+    if funding is None:
+        return None
+    hours = interval_hours or _DEFAULT_FUNDING_INTERVAL_HOURS
+    if hours <= 0:
+        hours = _DEFAULT_FUNDING_INTERVAL_HOURS
+    return funding / hours
 
 
 class BinanceConnector(Connector):
     name = "binance"
+
+    async def _fetch_funding_intervals(self, session: aiohttp.ClientSession,
+                                       wanted: set[str]) -> dict[str, float]:
+        """返回 symbol -> funding 周期小时数。fundingInfo 不一定列全量, 缺失时按 8h 兜底。"""
+        out = {sym: _DEFAULT_FUNDING_INTERVAL_HOURS for sym in wanted}
+        try:
+            async with session.get(
+                _FUNDING_INFO, timeout=aiohttp.ClientTimeout(total=8)
+            ) as resp:
+                data = await resp.json(content_type=None)
+        except Exception as e:  # noqa: BLE001 - 周期获取失败不影响行情轮询
+            log.warning("[binance] fundingInfo fetch failed: %r; use %.0fh fallback",
+                        e, _DEFAULT_FUNDING_INTERVAL_HOURS)
+            return out
+
+        for row in data or []:
+            sym = row.get("symbol")
+            if sym not in wanted:
+                continue
+            hours = _funding_interval_hours(row)
+            if hours is not None:
+                out[sym] = hours
+        log.info("[binance] funding intervals: %s",
+                 ", ".join(f"{sym}={out[sym]:g}h" for sym in sorted(out)))
+        return out
 
     async def _stream(self) -> None:
         symbols = self.registry.symbols_for(self.name)   # canonical -> AAPLUSDT
@@ -36,6 +86,7 @@ class BinanceConnector(Connector):
         poll = float(self.venue_cfg.get("poll_seconds", 2))
 
         async with aiohttp.ClientSession() as session:
+            funding_intervals = await self._fetch_funding_intervals(session, wanted)
             log.info("[binance] polling premiumIndex for %d symbols every %.1fs",
                      len(wanted), poll)
             while True:
@@ -62,14 +113,15 @@ class BinanceConnector(Connector):
                     except (KeyError, TypeError, ValueError):
                         continue
                     index = item.get("indexPrice")
-                    funding = item.get("lastFundingRate")
+                    funding = _funding_per_hour(
+                        item.get("lastFundingRate"), funding_intervals.get(sym))
                     await self.emit(Quote(
                         venue=self.name,
                         canonical=canonical,
                         venue_symbol=sym,
                         mark_px=mark,
                         oracle_px=float(index) if index not in (None, "") else None,
-                        funding=float(funding) if funding not in (None, "") else None,
+                        funding=funding,
                         quote_ccy="USDT",
                         ts_source=item.get("time", now * 1000) / 1000.0,
                         ts_recv=now,

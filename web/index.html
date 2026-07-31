@@ -68,7 +68,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="资金费率" align="right" header-align="right" min-width="160">
+          <el-table-column label="资金费率(1h)" align="right" header-align="right" min-width="160">
             <template #default="{ row }">
               <template v-if="row.funding.length">
                 <span v-for="f in row.funding" :key="f.venue" class="funding-item" :class="f.cls">
