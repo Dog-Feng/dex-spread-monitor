@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>代币化股票 · 跨所永续标记价差监控</title>
+  <link rel="stylesheet" href="https://unpkg.com/element-plus@2/dist/index.css" />
+  <link rel="stylesheet" href="https://unpkg.com/element-plus@2/theme-chalk/dark/css-vars.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>跨所永续标记价差监控</h1>
+      <div class="meta">
+        <span>Binance · Hyperliquid · SoDEX</span>
+        <el-tag :type="connected ? 'success' : 'danger'" effect="dark" round size="small">
+          {{ connected ? '已连接' : '已断开' }}
+        </el-tag>
+      </div>
+    </header>
+
+    <main>
+      <!-- 左表: 代币化股票 -->
+      <el-card class="panel board-panel" shadow="never">
+        <template #header>
+          <div class="board-head">
+            <span class="panel-title">代币化股票 · 各所标记价与最大价差</span>
+            <span class="sync-info">{{ syncText }}</span>
+          </div>
+        </template>
+
+        <el-table :data="boardRows" row-key="canonical" size="small"
+                  max-height="calc(100vh - 210px)" :border="false" empty-text="等待行情…">
+          <el-table-column prop="date" label="日期" width="98" class-name="date-col" />
+          <el-table-column prop="canonical" label="交易对" width="86" fixed>
+            <template #default="{ row }"><b>{{ row.canonical }}</b></template>
+          </el-table-column>
+
+          <el-table-column v-for="c in venueCols" :key="c.key" :label="c.label"
+                           align="right" header-align="right" min-width="80">
+            <template #default="{ row }">
+              <span :class="{ muted: row.venues[c.key] && row.venues[c.key].stale }">
+                {{ row.venues[c.key] ? row.venues[c.key].v.toFixed(2) : '-' }}
+              </span>
+            </template>
+          </el-table-column>
+
+          <el-table-column align="right" header-align="right" min-width="184">
+            <template #header>
+              <span class="sort-h" @click="toggleSort('maxAbs')">价差最大 <span v-html="arrow('maxAbs')"></span></span>
+            </template>
+            <template #default="{ row }">
+              <template v-if="row.spread.has">
+                <b :class="row.spread.cls">{{ row.spread.main }}</b>
+                <span class="muted sub"> {{ row.spread.sub }}</span>
+              </template>
+              <span v-else class="muted">-</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="24小时涨跌" align="right" header-align="right" min-width="140">
+            <template #default="{ row }">
+              <span v-if="row.chg" :class="row.chg.cls">{{ row.chg.text }}</span>
+              <span v-else class="muted">-</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column align="center" width="92">
+            <template #header>
+              <span class="sort-h" @click="toggleSort('session')">当前时段 <span v-html="arrow('session')"></span></span>
+            </template>
+            <template #default="{ row }">
+              <el-tag :type="row.session.open ? 'success' : 'info'" effect="dark" size="small">{{ row.session.label }}</el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="交易时间段" align="center" width="118">
+            <template #default="{ row }">
+              <el-tag :type="row.market.open ? 'success' : 'info'" effect="plain" size="small">{{ row.market.text }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-card>
+
+      <!-- 右表: 全球重要指数 -->
+      <el-card class="panel indices-panel" shadow="never">
+        <template #header>
+          <div class="board-head">
+            <span class="panel-title">全球重要指数</span>
+            <span class="sync-info">真实指数 · 数据源 Yahoo Finance</span>
+          </div>
+        </template>
+
+        <el-table :data="indexRows" row-key="symbol" size="small" :border="false" empty-text="等待指数数据…">
+          <el-table-column prop="date" label="日期" width="96" class-name="date-col" />
+          <el-table-column prop="label" label="指数" min-width="128" />
+          <el-table-column label="价格" align="right" header-align="right" min-width="96">
+            <template #default="{ row }">
+              <span :class="{ muted: row.stale }">{{ row.priceText }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="24小时涨跌" align="right" header-align="right" min-width="132">
+            <template #default="{ row }">
+              <span v-if="row.chg" :class="row.chg.cls">{{ row.chg.text }}</span>
+              <span v-else class="muted">-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="当前时段" align="center" width="86">
+            <template #default="{ row }">
+              <el-tag :type="row.session.open ? 'success' : 'info'" effect="dark" size="small">{{ row.session.label }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="交易时间段" align="center" width="112">
+            <template #default="{ row }">
+              <el-tag :type="row.market.open ? 'success' : 'info'" effect="plain" size="small">{{ row.market.text }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="session-legend">
+          <div class="legend-title">交易时间段说明 · 各市场当地时间</div>
+          <ul>
+            <li><span class="lg-name">美股</span><span class="lg-tz">ET</span>
+              <span>盘前 04:00–09:30 · <b>盘中 09:30–16:00</b> · 盘后 16:00–20:00</span></li>
+            <li><span class="lg-name">日经</span><span class="lg-tz">JST</span>
+              <span><b>盘中 09:00–11:30 · 12:30–15:00</b>（午休 11:30–12:30）</span></li>
+            <li><span class="lg-name">韩股</span><span class="lg-tz">KST</span>
+              <span><b>盘中 09:00–15:30</b></span></li>
+            <li><span class="lg-name">加密</span><span class="lg-tz">—</span>
+              <span><b>7×24 全天</b></span></li>
+          </ul>
+          <div class="legend-note">周末及节假日休市未计入；表中「盘中/盘前/盘后/休市」按各市场当地时区实时判定。</div>
+        </div>
+      </el-card>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://unpkg.com/element-plus@2/dist/index.full.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+# 跨所永续标记价差监控配置
+# 符号映射请先用 `python scripts/discover.py` 拉取三家实际上市的永续合约, 再回填。
+
+venues:
+  binance:
+    enabled: true
+  hyperliquid:
+    enabled: true
+    dex: xyz            # HIP-3 builder dex 名 (TradeXYZ 等), 由 discover.py 确认
+  sodex:
+    enabled: true
+    ws_url: "wss://mainnet-gw.sodex.dev/ws/perps"   # 主网; 测试网见 testnet-gw.sodex.dev
+
+# 标的发现: 自动监控三家「共同上市」的代币化股票永续, 每天同步一次。
+discovery:
+  enabled: true          # false 则改用下面 symbols 里的固定清单
+  refresh_hours: 24      # 每隔多少小时重新同步一次共同标的
+  min_venues: 2          # 至少几家可达才信任发现结果 (SoDEX 被限时可仅按币安∩HL)
+
+# 右侧「全球重要指数」区域: 每项一行, 取真实指数 (Yahoo 免费源, Stooq 兜底)。
+# coin: 数据源 symbol (Yahoo Finance 代码); label: 展示名; market: 时段判定
+#   US(美股) JP(日本) KR(韩国) CN(A股) HK(港股) CRYPTO(7x24)
+indices:
+  - {coin: "^NDX",    label: "纳指100 (NDX)",  market: US}      # Nasdaq-100
+  - {coin: "^N225",   label: "日经225",         market: JP}      # Nikkei 225
+  - {coin: "^KS11",   label: "韩国综合 (KOSPI)", market: KR}      # KOSPI Composite
+  - {coin: "BTC-USD", label: "BTC",             market: CRYPTO}  # 比特币
+
+
+# 兜底清单: discovery.enabled=false, 或启动发现失败时使用。
+# market: 标的本地市场, 决定仪表盘"交易时间段"列 —— US(美股)/KR(韩股)/CN(A股)/HK(港股), 默认 US
+symbols:
+  - {canonical: AAPL, market: US, binance: AAPLUSDT, hyperliquid: "xyz:AAPL", sodex: "AAPL-USD", multiplier: 1}
+  - {canonical: TSLA, market: US, binance: TSLAUSDT, hyperliquid: "xyz:TSLA", sodex: "TSLA-USD", multiplier: 1}
+  - {canonical: NVDA, market: US, binance: NVDAUSDT, hyperliquid: "xyz:NVDA", sodex: "NVDA-USD", multiplier: 1}
+  - {canonical: HOOD, market: US, binance: HOODUSDT, hyperliquid: "xyz:HOOD", sodex: "HOOD-USD", multiplier: 1}
+
+spread:
+  stale_seconds: 10             # 任一腿报价超过该秒数视为陈旧, 不计价差/不告警
+                                # (SoDEX 等按变动推送, 静默时段调大可减少误判)
+  alert_bps: 50                 # 触发告警的价差阈值 (基点, 50bps = 0.5%)
+  alert_sustain_seconds: 10     # 需持续超阈多久才告警
+  alert_cooldown_seconds: 300   # 同一场所对告警冷却, 防刷屏
+
+alerts:
+  webhook_url: ""               # 通用 webhook (POST JSON); 留空则只打日志
+  telegram:
+    token: ""
+    chat_id: ""
+
+storage:
+  sqlite_path: "data/dsm.db"
+  retention_days: 30
+  persist_quotes: false      # true 则额外落库每条原始报价 (量大, 仅调试用)
+
+server:
+  host: "127.0.0.1"
+  port: 8000
